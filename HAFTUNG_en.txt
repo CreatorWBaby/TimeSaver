@@ -1,0 +1,21 @@
+﻿WARNING / DISCLAIMER
+
+Please read this notice carefully before you install TimeSaver.
+
+1. Installing programs and settings
+On your request, TimeSaver installs programs via winget or local installers that you choose yourself. It can also change Windows settings in your user profile. Installing third-party software can carry risks. Before you start, check which programs and installers are in your list.
+
+2. No warranty and no liability
+The software is provided as is, without any warranty. The author (W-BABY) is not liable for errors in the software or for damage caused by its installation, use or removal, to the extent permitted by law. Use is at your own risk. Mandatory liability under law, for example for intent or gross negligence, remains unaffected.
+
+3. Recommendation
+Create a Windows restore point before larger changes.
+
+4. Notes
+- Some installers require administrator rights or a restart.
+- Third-party installations are subject to their own licenses.
+- This is not official software from Microsoft.
+
+If you do not agree, choose "I decline" and the installation will be cancelled.
+
+TimeSaver - Coded by W-BABY

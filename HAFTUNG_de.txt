@@ -1,0 +1,21 @@
+﻿WARNUNG / HAFTUNGSAUSSCHLUSS
+
+Bitte lies diesen Hinweis sorgfältig, bevor du TimeSaver installierst.
+
+1. Installation von Programmen und Einstellungen
+TimeSaver installiert auf Wunsch Programme über winget oder lokale Installer, die du selbst auswählst. Außerdem ändert es auf Wunsch Windows-Einstellungen in deinem Benutzerprofil. Die Installation fremder Software kann Risiken bergen. Prüfe vor dem Start, welche Programme und Installer in deiner Liste stehen.
+
+2. Keine Haftung
+Die Software wird so bereitgestellt, wie sie ist, ohne jegliche Gewährleistung. Der Ersteller (W-BABY) haftet nicht für Fehler in der Software und nicht für Schäden, die durch die Installation, Nutzung oder Deinstallation entstehen, soweit gesetzlich zulässig. Die Nutzung erfolgt auf eigene Gefahr. Zwingende gesetzliche Haftung, etwa bei Vorsatz oder grober Fahrlässigkeit, bleibt unberührt.
+
+3. Empfehlung
+Lege vor größeren Änderungen einen Windows-Wiederherstellungspunkt an.
+
+4. Hinweise
+- Manche Installer benötigen Administratorrechte oder einen Neustart.
+- Installationen von Drittanbietern unterliegen deren eigenen Lizenzen.
+- Dies ist keine offizielle Software von Microsoft.
+
+Wenn du nicht einverstanden bist, wähle "Ich lehne ab" und die Installation wird abgebrochen.
+
+TimeSaver - Coded by W-BABY

@@ -1,0 +1,61 @@
+name: Build & Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten installieren
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: EXE bauen
+        run: python -m PyInstaller --noconfirm --onefile --noconsole --name TimeSaver --icon timesaver.ico main.py
+
+      - name: Inno Setup installieren
+        run: choco install innosetup -y --no-progress
+
+      - name: Installer bauen
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { & $iscc "/DMyAppVersion=$($env:GITHUB_REF_NAME.TrimStart('v'))" installer.iss } else { & $iscc installer.iss }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimeSaver
+          path: |
+            dist/TimeSaver.exe
+            installer_output/TimeSaver_Installer.exe
+
+      - name: Patch Notes aus CHANGELOG.md holen
+        shell: pwsh
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          $text = Get-Content CHANGELOG.md -Raw -Encoding UTF8
+          $m = [regex]::Match($text, "(?ms)^## V$([regex]::Escape($v))[^\r\n]*\r?\n(.*?)(?=^## V|\z)")
+          if ($m.Success) { $notes = $m.Groups[1].Value.Trim() } else { $notes = "Keine Patch Notes." }
+          Set-Content -Path release_notes.md -Value $notes -Encoding UTF8
+          "RELEASE_NAME=TimeSaver V$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Release veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            installer_output/TimeSaver_Installer.exe
+            dist/TimeSaver.exe
+          name: ${{ env.RELEASE_NAME }}
+          body_path: release_notes.md
