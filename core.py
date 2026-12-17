@@ -12,7 +12,7 @@ except ImportError:  # kein Windows (z. B. beim Testen unter Linux)
     winreg = None
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-WINGET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+")
+WINGET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_+-]*(\.[A-Za-z0-9_+-]+)+")  # "+" z. B. in Microsoft.VCRedist.2015+.x64
 PROFILE_VERSION = 2
 UNINSTALL_PATHS = [
     ("HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -108,7 +108,8 @@ def winget_installed():
         # Ausgeschlossen werden Registry-Schlüssel wie "ARP\Machine\X64\{…}", "MSIX\…"
         # und von winget gekürzte IDs ("…").
         if len(cols) >= 3 and cols[0] and WINGET_ID.fullmatch(cols[1]):
-            result[cols[1]] = (cols[0], cols[2])
+            # von winget gekürzte Namen enden auf "…" (je nach Codepage als "\ufffd")
+            result[cols[1]] = (cols[0].rstrip("…\ufffd").rstrip(), cols[2])
     return result
 
 

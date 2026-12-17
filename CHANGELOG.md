@@ -4,6 +4,7 @@
 - Pakete, die nach einem Installationsordner fragen (z. B. Battle.net), werden jetzt mit festem Ordner installiert statt mit Fehler 0x8a150042 abzubrechen
 - Stürzt ein Installer ab, steht "Installer abgestürzt" im Status statt einer langen Fehlernummer
 - Programme mit langen Namen (z. B. Visual C++ 2012 Redistributable) werden beim Scan richtig erkannt; vorher landete die winget-ID im Namen
+- Visual C++ 2015+ Redistributables (IDs mit "+") werden beim Scan erkannt
 - Zeitlimit bei lokalen Installern führt nicht mehr zu einem Absturz von TimeSaver
 
 ## V0.1
