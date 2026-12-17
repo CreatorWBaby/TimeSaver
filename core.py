@@ -12,7 +12,7 @@ except ImportError:  # kein Windows (z. B. beim Testen unter Linux)
     winreg = None
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-WINGET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+")
+WINGET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_+-]*(\.[A-Za-z0-9_+-]+)+")  # "+" z. B. in Microsoft.VCRedist.2015+.x64
 PROFILE_VERSION = 2
 UNINSTALL_PATHS = [
     ("HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -76,22 +76,40 @@ def _run(args, timeout=900):
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
+def _table_rows(out):
+    """Zerlegt die Tabelle von 'winget list' anhand der Spaltenpositionen der Kopfzeile.
+    Lange Namen füllen ihre Spalte manchmal ganz aus, dann steht zwischen Name und ID nur
+    ein Leerzeichen. Deshalb wird nicht an Leerzeichen getrennt, sondern an den Positionen."""
+    starts = None
+    for raw in out.splitlines():
+        line = raw.split("\r")[-1].rstrip()   # Fortschrittsanzeige von winget abschneiden
+        if starts is None:
+            if line.strip().lower().startswith("name"):
+                head = line.lstrip()
+                starts = [m.start() for m in re.finditer(r"\S+", head)]
+                offset = len(line) - len(head)
+            continue
+        if not line.strip() or set(line.strip()) <= {"-"}:
+            continue
+        line = line[offset:] if line[:offset].isspace() else line
+        if len(starts) < 3:
+            yield re.split(r"\s{2,}", line.strip())
+            continue
+        bounds = starts + [None]
+        yield [line[bounds[i]:bounds[i + 1]].strip() for i in range(len(starts))]
+
+
 def winget_installed():
     """{winget-ID: (Name, Version)} aller Programme, die winget auf diesem PC erkennt."""
     _, out = _run(["winget", "list", "--accept-source-agreements"])
-    result, in_table = {}, False
-    for line in out.splitlines():
-        s = line.strip()
-        if not in_table:
-            in_table = s.lower().startswith("name")
-            continue
-        if not s or set(s) <= {"-"}:
-            continue
-        cols = re.split(r"\s{2,}", s)
+    result = {}
+    for cols in _table_rows(out):
         # echte winget-IDs: Punkt-getrennt, ohne Leerzeichen/Backslash, z. B. Git.Git.
-        # Ausgeschlossen werden Registry-Schlüssel wie "ARP\Machine\X64\{…}" und "MSIX\…".
-        if len(cols) >= 3 and WINGET_ID.fullmatch(cols[1]):
-            result[cols[1]] = (cols[0], cols[2])
+        # Ausgeschlossen werden Registry-Schlüssel wie "ARP\Machine\X64\{…}", "MSIX\…"
+        # und von winget gekürzte IDs ("…").
+        if len(cols) >= 3 and cols[0] and WINGET_ID.fullmatch(cols[1]):
+            # von winget gekürzte Namen enden auf "…" (je nach Codepage als "\ufffd")
+            result[cols[1]] = (cols[0].rstrip("…\ufffd").rstrip(), cols[2])
     return result
 
 
@@ -283,17 +301,55 @@ def load_profile(path):
 
 
 # ---------- Installation ----------
+# Exit-Codes, an denen man sieht, dass der Installer selbst abgestürzt ist
+CRASH_CODES = {
+    0xC0000005,  # Zugriffsverletzung
+    0xC0000409,  # Stack-Pufferüberlauf
+    0xC0000374,  # Heap beschädigt
+    0xC000001D,  # ungültiger Befehl
+}
+# winget wollte nachfragen (z. B. nach dem Installationsordner), konnte aber nicht
+WINGET_PROMPT_FAILED = 0x8A150042
+
+
+def _unsigned(code):
+    return code & 0xFFFFFFFF if code is not None else code
+
+
+def _crashed(code, out=""):
+    if _unsigned(code) in CRASH_CODES:
+        return True
+    m = re.search(r"exit code:?\s*(-?\d+)", out, re.IGNORECASE)
+    return bool(m) and _unsigned(int(m.group(1))) in CRASH_CODES
+
+
+def default_location(app):
+    """Installationsordner für Pakete, die danach fragen (z. B. Battle.net)."""
+    base = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles") or r"C:\Program Files"
+    folder = re.sub(r'[<>:"/\\|?*]+', " ", app.name).strip() or app.id
+    return os.path.join(base, folder)
+
+
+def _winget_install(app, extra=()):
+    return _run(["winget", "install", "--id", app.id, "-e", "--silent",
+                 "--accept-package-agreements", "--accept-source-agreements", *extra], timeout=900)
+
+
 def install(app):
     """winget-Paket still installieren. Gibt (ok, letzte Zeile der Ausgabe) zurück."""
     try:
-        code, out = _run(["winget", "install", "--id", app.id, "-e", "--silent",
-                          "--accept-package-agreements", "--accept-source-agreements"], timeout=900)
+        code, out = _winget_install(app)
+        if _unsigned(code) == WINGET_PROMPT_FAILED or "0x8a150042" in out.lower():
+            # Paket will einen Installationsordner wissen: mit festem Ordner noch einmal
+            code, out = _winget_install(app, ("--location", default_location(app)))
     except subprocess.TimeoutExpired:
         return False, "TIMEOUT"
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     low = out.lower()
     ok = code == 0 or "already installed" in low or "bereits installiert" in low
+    if not ok and _crashed(code, out):
+        return False, "CRASH"
     lines = [l for l in out.strip().splitlines() if l.strip()]
     return ok, lines[-1] if lines else ""
 
@@ -306,9 +362,16 @@ def install_manual(app):
         args = ["msiexec", "/i", app.installer, "/qn", "/norestart"]
     else:
         args = [app.installer] + app.switches.split()
-    code, _ = _run(args, timeout=1800)
+    try:
+        code, _ = _run(args, timeout=1800)
+    except subprocess.TimeoutExpired:
+        return False, "TIMEOUT"
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
     if code in (0, 3010):  # 3010 = Neustart nötig, aber erfolgreich
         return True, ""
+    if _crashed(code):
+        return False, "CRASH"
     return False, f"exit:{code}"
 
 
