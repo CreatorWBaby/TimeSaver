@@ -480,6 +480,8 @@ class MainWindow(QMainWindow):
             return tr("det_no_installer")
         if detail == "TIMEOUT":
             return tr("det_timeout")
+        if detail == "CRASH":
+            return tr("det_crash")
         if detail.startswith("exit:"):
             return tr("det_exit", c=detail[5:])
         return detail
